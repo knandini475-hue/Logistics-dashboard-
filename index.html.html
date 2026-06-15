@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Logistics Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f5f3;
+    --card: #ffffff;
+    --border: #e2e2de;
+    --text: #1a1a18;
+    --muted: #6b6b67;
+    --hint: #9e9e9a;
+    --blue: #185FA5;
+    --blue-bg: #E6F1FB;
+    --green: #3B6D11;
+    --green-bg: #EAF3DE;
+    --red: #A32D2D;
+    --red-bg: #FCEBEB;
+    --amber: #854F0B;
+    --amber-bg: #FAEEDA;
+    --teal: #0F6E56;
+    --teal-bg: #E1F5EE;
+    --accent: #378ADD;
+    --accent2: #1D9E75;
+    --accent3: #D85A30;
+    --accent4: #7F77DD;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #18181a;
+      --card: #222224;
+      --border: #333335;
+      --text: #f0f0ee;
+      --muted: #9e9e9c;
+      --hint: #6b6b69;
+      --blue-bg: #0c2a44;
+      --green-bg: #162d07;
+      --red-bg: #2d1010;
+      --amber-bg: #2e1c05;
+      --teal-bg: #062d22;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 16px 12px; position: sticky; top: 0; z-index: 100; }
+  .header-row { display: flex; align-items: center; justify-content: space-between; }
+  .app-title { font-size: 16px; font-weight: 600; }
+  .last-updated { font-size: 11px; color: var(--hint); margin-top: 2px; }
+  .upload-btn { background: var(--accent); color: #fff; border: none; border-radius: var(--radius-sm); padding: 8px 14px; font-size: 13px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .upload-btn:active { opacity: 0.85; }
+
+  .tabs { display: flex; gap: 6px; padding: 12px 16px 0; overflow-x: auto; scrollbar-width: none; background: var(--card); border-bottom: 1px solid var(--border); }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { padding: 7px 14px; font-size: 12px; font-weight: 500; border-radius: 20px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; margin-bottom: 10px; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .content { padding: 14px 16px; max-width: 900px; margin: 0 auto; }
+  .section-label { font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--hint); margin: 16px 0 8px; }
+
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { background: var(--card); border-radius: var(--radius-sm); padding: 12px 14px; border: 1px solid var(--border); }
+  .kpi-label { font-size: 10px; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+  .kpi-val { font-size: 20px; font-weight: 600; }
+  .kpi-sub { font-size: 10px; color: var(--hint); margin-top: 2px; }
+  .kpi-val.blue { color: var(--blue); }
+  .kpi-val.green { color: var(--green); }
+  .kpi-val.red { color: var(--red); }
+
+  .status-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 11px; font-weight: 500; padding: 4px 10px; border-radius: 20px; }
+  .chip.transit { background: var(--blue-bg); color: var(--blue); }
+  .chip.arrived { background: var(--green-bg); color: var(--green); }
+  .chip.cleared { background: var(--teal-bg); color: var(--teal); }
+  .chip.delayed { background: var(--red-bg); color: var(--red); }
+  .chip.pending { background: var(--amber-bg); color: var(--amber); }
+
+  .chart-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
+  .chart-title { font-size: 13px; font-weight: 500; margin-bottom: 12px; }
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .lane-table { width: 100%; font-size: 11px; border-collapse: collapse; }
+  .lane-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 5px 6px; border-bottom: 1px solid var(--border); }
+  .lane-table td { padding: 6px 6px; border-bottom: 1px solid var(--border); color: var(--text); }
+  .lane-table tr:last-child td { border-bottom: none; }
+
+  .empty-state { text-align: center; padding: 48px 24px; }
+  .empty-icon { font-size: 40px; margin-bottom: 12px; }
+  .empty-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .empty-sub { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 20px; }
+  .empty-upload { background: var(--accent); color: #fff; border: none; border-radius: var(--radius-sm); padding: 12px 24px; font-size: 14px; font-weight: 500; cursor: pointer; }
+
+  .help-box { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-top: 10px; margin-bottom: 24px; }
+  .help-box h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .help-box p { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .help-box code { background: var(--bg); border-radius: 4px; padding: 1px 5px; font-family: monospace; font-size: 11px; color: var(--text); }
+
+  #fileInput { display: none; }
+  .dashboard-section { display: none; }
+  .dashboard-section.visible { display: block; }
+  .empty-section { display: block; }
+  .empty-section.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-row">
+    <div>
+      <div class="app-title">📦 Logistics Dashboard</div>
+      <div class="last-updated" id="lastUpdated">No data loaded</div>
+    </div>
+    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+      ⬆ Upload CSV
+    </button>
+  </div>
+</header>
+<input type="file" id="fileInput" accept=".csv" onchange="handleFile(this)">
+
+<div class="tabs">
+  <button class="tab active" onclick="switchMode('all',this)">All</button>
+  <button class="tab" onclick="switchMode('air',this)">✈ Air</button>
+  <button class="tab" onclick="switchMode('ocean',this)">🚢 Ocean</button>
+  <button class="tab" onclick="switchMode('export',this)">↗ Export</button>
+  <button class="tab" onclick="switchMode('import',this)">↙ Import</button>
+</div>
+
+<div class="content">
+
+  <!-- Empty state -->
+  <div class="empty-section" id="emptySection">
+    <div class="empty-state">
+      <div class="empty-icon">📊</div>
+      <div class="empty-title">Upload your shipment data</div>
+      <div class="empty-sub">Export your air/ocean import/export data as a CSV file and upload it here. All charts and KPIs will update instantly.</div>
+      <button class="empty-upload" onclick="document.getElementById('fileInput').click()">⬆ Choose CSV file</button>
+    </div>
+    <div class="help-box">
+      <h3>Expected CSV columns</h3>
+      <p>
+        <code>shipment_id</code> &nbsp;<code>mode</code> &nbsp;<code>direction</code> &nbsp;<code>origin</code> &nbsp;<code>destination</code><br><br>
+        <code>customer</code> &nbsp;<code>carrier</code> &nbsp;<code>status</code> &nbsp;<code>weight_kg</code><br><br>
+        <code>volume_cbm</code> &nbsp;<code>revenue</code> &nbsp;<code>cost</code> &nbsp;<code>profit</code><br><br>
+        <code>etd</code> &nbsp;<code>eta</code> &nbsp;<code>actual_arrival</code><br><br>
+        Column names are flexible — common variations like AWB, BL, POL, POD, Selling, Buying are auto-detected.
+      </p>
+    </div>
+  </div>
+
+  <!-- Dashboard -->
+  <div class="dashboard-section" id="dashSection">
+
+    <div class="section-label">Key metrics</div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">Total shipments</div><div class="kpi-val" id="kTotal">—</div><div class="kpi-sub" id="kTotalSub"></div></div>
+      <div class="kpi"><div class="kpi-label">Total revenue</div><div class="kpi-val blue" id="kRev">—</div><div class="kpi-sub" id="kRevSub"></div></div>
+      <div class="kpi"><div class="kpi-label">Gross profit</div><div class="kpi-val green" id="kProfit">—</div><div class="kpi-sub" id="kMarginSub"></div></div>
+      <div class="kpi"><div class="kpi-label">Total weight</div><div class="kpi-val" id="kWeight">—</div><div class="kpi-sub">kg</div></div>
+      <div class="kpi"><div class="kpi-label">Total volume</div><div class="kpi-val" id="kVol">—</div><div class="kpi-sub">CBM</div></div>
+      <div class="kpi"><div class="kpi-label">On-time rate</div><div class="kpi-val green" id="kOT">—</div><div class="kpi-sub">vs ETA</div></div>
+      <div class="kpi"><div class="kpi-label">Avg transit days</div><div class="kpi-val" id="kTransit">—</div><div class="kpi-sub">ETD → ETA</div></div>
+      <div class="kpi"><div class="kpi-label">Delayed</div><div class="kpi-val red" id="kDelayed">—</div><div class="kpi-sub" id="kDelayedSub"></div></div>
+    </div>
+
+    <div class="section-label">Shipment status</div>
+    <div class="status-chips" id="statusChips"></div>
+
+    <div class="section-label">Mode & direction</div>
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-title">Air vs Ocean</div>
+        <div style="position:relative;height:160px"><canvas id="modeChart" role="img" aria-label="Pie chart of Air vs Ocean shipments"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Import vs Export</div>
+        <div style="position:relative;height:160px"><canvas id="dirChart" role="img" aria-label="Donut chart of Import vs Export split"></canvas></div>
+      </div>
+    </div>
+
+    <div class="section-label">Revenue vs cost</div>
+    <div class="chart-card">
+      <div class="chart-title">Revenue vs cost by shipment</div>
+      <div style="position:relative;height:200px"><canvas id="revChart" role="img" aria-label="Bar chart of revenue and cost per shipment"></canvas></div>
+    </div>
+
+    <div class="section-label">Top carriers</div>
+    <div class="chart-card">
+      <div style="position:relative" id="carrierWrap"><canvas id="carrierChart" role="img" aria-label="Horizontal bar chart of top carriers"></canvas></div>
+    </div>
+
+    <div class="section-label">Top customers by revenue</div>
+    <div class="chart-card">
+      <div style="position:relative" id="custWrap"><canvas id="custChart" role="img" aria-label="Horizontal bar chart of top customers by revenue"></canvas></div>
+    </div>
+
+    <div class="section-label">Top trade lanes</div>
+    <div class="chart-card">
+      <table class="lane-table" id="laneTable">
+        <thead><tr><th>Lane</th><th>Shipments</th><th>Revenue</th><th>Avg days</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let allData = [];
+let activeMode = 'all';
+let charts = {};
+
+function normalize(row) {
+  const r = {};
+  const map = {
+    shipment_id: ['shipment_id','shipment id','awb','bl','job no','job number','reference','ref'],
+    mode: ['mode','transport mode','type','modality'],
+    direction: ['direction','import/export','traffic','type'],
+    origin: ['origin','pol','origin port','from','loading port'],
+    destination: ['destination','pod','dest','to','discharge port'],
+    customer: ['customer','consignee','client','shipper','party'],
+    carrier: ['carrier','airline','vessel','agent','line'],
+    status: ['status','milestone','shipment status','stage'],
+    weight_kg: ['weight_kg','weight','gross weight','wt','weight (kg)'],
+    volume_cbm: ['volume_cbm','cbm','volume','measurement','m3'],
+    revenue: ['revenue','selling','invoice','total revenue','sell'],
+    cost: ['cost','buying','total cost','buy'],
+    profit: ['profit','gp','gross profit','margin'],
+    etd: ['etd','date of departure','departure date','etd date'],
+    eta: ['eta','arrival date','expected arrival','eta date'],
+    actual_arrival: ['actual_arrival','actual arrival','actual','ata','arrival']
+  };
+  Object.keys(row).forEach(k => {
+    const kl = k.toLowerCase().trim();
+    Object.keys(map).forEach(field => {
+      if (map[field].includes(kl)) r[field] = row[k];
+    });
+  });
+  ['revenue','cost','profit','weight_kg','volume_cbm'].forEach(f => {
+    if (r[f] !== undefined) r[f] = parseFloat(String(r[f]).replace(/[^0-9.-]/g,'')) || 0;
+  });
+  return r;
+}
+
+function filter(data) {
+  if (activeMode === 'all') return data;
+  if (activeMode === 'air') return data.filter(d => (d.mode||'').toLowerCase() === 'air');
+  if (activeMode === 'ocean') return data.filter(d => (d.mode||'').toLowerCase() === 'ocean');
+  if (activeMode === 'export') return data.filter(d => (d.direction||'').toLowerCase() === 'export');
+  if (activeMode === 'import') return data.filter(d => (d.direction||'').toLowerCase() === 'import');
+  return data;
+}
+
+function daysBetween(a, b) {
+  const d1 = new Date(a), d2 = new Date(b);
+  if (isNaN(d1) || isNaN(d2)) return null;
+  return Math.round((d2 - d1) / (1000*60*60*24));
+}
+
+function fmtNum(n) {
+  return n >= 1e6 ? (n/1e6).toFixed(2)+'M' : n >= 1e3 ? (n/1e3).toFixed(1)+'K' : Math.round(n).toString();
+}
+
+function render(raw) {
+  const data = filter(raw);
+  const n = data.length;
+
+  document.getElementById('kTotal').textContent = n;
+  document.getElementById('kTotalSub').textContent = raw.length + ' total loaded';
+
+  const rev = data.reduce((s,d) => s+(d.revenue||0), 0);
+  const cost = data.reduce((s,d) => s+(d.cost||0), 0);
+  const profit = data.reduce((s,d) => s+(d.profit||0), 0);
+  document.getElementById('kRev').textContent = '$'+fmtNum(rev);
+  document.getElementById('kRevSub').textContent = 'Cost: $'+fmtNum(cost);
+  document.getElementById('kProfit').textContent = '$'+fmtNum(profit);
+  const margin = rev > 0 ? ((profit/rev)*100).toFixed(1) : 0;
+  document.getElementById('kMarginSub').textContent = margin+'% margin';
+
+  const wt = data.reduce((s,d) => s+(d.weight_kg||0), 0);
+  const vol = data.reduce((s,d) => s+(d.volume_cbm||0), 0);
+  document.getElementById('kWeight').textContent = fmtNum(wt);
+  document.getElementById('kVol').textContent = fmtNum(vol);
+
+  let ontime = 0, delayed = 0, transitDays = [];
+  data.forEach(d => {
+    const t = daysBetween(d.etd, d.eta);
+    if (t !== null) transitDays.push(t);
+    const st = (d.status||'').toLowerCase();
+    if (st.includes('delay')) delayed++;
+    else if (d.actual_arrival && d.eta) {
+      const diff = daysBetween(d.eta, d.actual_arrival);
+      if (diff !== null && diff <= 0) ontime++;
+    }
+  });
+  const arrived = data.filter(d => d.actual_arrival);
+  const otRate = arrived.length > 0 ? Math.round((ontime/arrived.length)*100) : '—';
+  document.getElementById('kOT').textContent = otRate + (otRate !== '—' ? '%' : '');
+  document.getElementById('kTransit').textContent = transitDays.length ? Math.round(transitDays.reduce((a,b)=>a+b,0)/transitDays.length)+'d' : '—';
+  document.getElementById('kDelayed').textContent = delayed;
+  document.getElementById('kDelayedSub').textContent = n > 0 ? Math.round((delayed/n)*100)+'% of total' : '';
+
+  const statusMap = {};
+  data.forEach(d => { const s = d.status||'Unknown'; statusMap[s] = (statusMap[s]||0)+1; });
+  const chips = document.getElementById('statusChips');
+  chips.innerHTML = '';
+  Object.entries(statusMap).sort((a,b)=>b[1]-a[1]).forEach(([s,c]) => {
+    const sl = s.toLowerCase();
+    let cls = 'transit';
+    if (sl.includes('arriv')) cls = 'arrived';
+    else if (sl.includes('clear')) cls = 'cleared';
+    else if (sl.includes('delay')) cls = 'delayed';
+    else if (sl.includes('pend')) cls = 'pending';
+    chips.innerHTML += `<span class="chip ${cls}">${s}: ${c}</span>`;
+  });
+
+  const modeCounts = {};
+  data.forEach(d => { const m = d.mode||'Other'; modeCounts[m]=(modeCounts[m]||0)+1; });
+  makeChart('modeChart','pie',Object.keys(modeCounts),Object.values(modeCounts),['#378ADD','#1D9E75','#D85A30']);
+
+  const dirCounts = {};
+  data.forEach(d => { const dir = d.direction||'Other'; dirCounts[dir]=(dirCounts[dir]||0)+1; });
+  makeChart('dirChart','doughnut',Object.keys(dirCounts),Object.values(dirCounts),['#D85A30','#7F77DD','#1D9E75']);
+
+  const top8 = data.slice(0, Math.min(8, n));
+  makeBarGrouped('revChart', top8.map(d=>d.shipment_id||'?'), top8.map(d=>d.revenue||0), top8.map(d=>d.cost||0));
+
+  const carrierMap = {};
+  data.forEach(d => { const c=d.carrier||'Unknown'; carrierMap[c]=(carrierMap[c]||0)+1; });
+  const topC = Object.entries(carrierMap).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  makeHBar('carrierChart','carrierWrap',topC.map(x=>x[0]),topC.map(x=>x[1]),'#185FA5');
+
+  const custMap = {};
+  data.forEach(d => { const c=d.customer||'Unknown'; custMap[c]=(custMap[c]||0)+(d.revenue||0); });
+  const topCust = Object.entries(custMap).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  makeHBar('custChart','custWrap',topCust.map(x=>x[0]),topCust.map(x=>Math.round(x[1])),'#3B6D11');
+
+  const laneMap = {};
+  data.forEach(d => {
+    const lane = `${d.origin||'?'} → ${d.destination||'?'}`;
+    if (!laneMap[lane]) laneMap[lane] = {count:0,rev:0,days:[]};
+    laneMap[lane].count++;
+    laneMap[lane].rev += (d.revenue||0);
+    const t = daysBetween(d.etd, d.eta);
+    if (t !== null) laneMap[lane].days.push(t);
+  });
+  const topLanes = Object.entries(laneMap).sort((a,b)=>b[1].count-a[1].count).slice(0,8);
+  const tbody = document.querySelector('#laneTable tbody');
+  tbody.innerHTML = topLanes.map(([l,v]) =>
+    `<tr><td>${l}</td><td>${v.count}</td><td>$${fmtNum(v.rev)}</td><td>${v.days.length?Math.round(v.days.reduce((a,b)=>a+b,0)/v.days.length)+'d':'—'}</td></tr>`
+  ).join('') || '<tr><td colspan="4" style="color:var(--hint);padding:10px 6px">No data</td></tr>';
+}
+
+function makeChart(id,type,labels,data,colors) {
+  if (charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx,{type,data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:10}}}}}});
+}
+
+function makeBarGrouped(id,labels,revData,costData) {
+  if (charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx,{type:'bar',data:{labels,datasets:[{label:'Revenue',data:revData,backgroundColor:'#378ADD',borderWidth:0},{label:'Cost',data:costData,backgroundColor:'#D85A30',borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:10}}}},scales:{x:{ticks:{font:{size:9},maxRotation:45,autoSkip:false}},y:{ticks:{callback:v=>'$'+fmtNum(v),font:{size:9}}}}}});
+}
+
+function makeHBar(id,wrapId,labels,data,color) {
+  if (charts[id]) charts[id].destroy();
+  const h = Math.max(160,(labels.length*44)+60);
+  document.getElementById(wrapId).style.height = h+'px';
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx,{type:'bar',data:{labels,datasets:[{data,backgroundColor:color,borderWidth:0}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:9}}},y:{ticks:{font:{size:10}}}}}});
+}
+
+function switchMode(mode,btn) {
+  activeMode = mode;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  if (allData.length) render(allData);
+}
+
+function showDashboard() {
+  document.getElementById('emptySection').classList.add('hidden');
+  document.getElementById('dashSection').classList.add('visible');
+}
+
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.csv')) {
+    alert('Please upload a CSV file.\n\nTo convert Excel: File → Save As → CSV (Comma delimited)');
+    return;
+  }
+  Papa.parse(file,{header:true,skipEmptyLines:true,complete:r=>{
+    allData = r.data.map(normalize);
+    showDashboard();
+    render(allData);
+    document.getElementById('lastUpdated').textContent =
+      'Updated ' + new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) + ' · ' + allData.length + ' shipments';
+  }});
+  input.value = '';
+}
+</script>
+</body>
+</html>
